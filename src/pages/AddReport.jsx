@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { createReport } from '../api/reports';
 import { toast } from 'react-toastify';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { getApiErrorMessage } from '../utils/format';
 
 const formOptions = {
   category: [
@@ -58,7 +59,7 @@ const AddReport = () => {
     status: 'Pending',
     latitude: null,
     longitude: null,
-    reporterName: user?.name || '',
+    reporterName: user?.displayName || '',
     reporterEmail: user?.email || ''
   });
   const [errors, setErrors] = useState({});
@@ -73,7 +74,7 @@ const AddReport = () => {
     if (user) {
       setFormData(prev => ({
         ...prev,
-        reporterName: user.name || '',
+        reporterName: user.displayName || '',
         reporterEmail: user.email || ''
       }));
     }
@@ -94,6 +95,11 @@ const AddReport = () => {
 
     if (!formData.title.trim()) newErrors.title = 'Title is required';
     if (!formData.location.trim()) newErrors.location = 'Location is required';
+    if (!formData.description || !formData.description.trim()) {
+      newErrors.description = 'Description is required';
+    } else if (formData.description.trim().length < 10) {
+      newErrors.description = 'Description must be at least 10 characters';
+    }
     if (!formData.decibelLevel) {
       newErrors.decibelLevel = 'Decibel level is required';
     } else if (isNaN(formData.decibelLevel) || formData.decibelLevel < 0 || formData.decibelLevel > 180) {
@@ -188,11 +194,43 @@ const AddReport = () => {
     setLoading(true);
 
     try {
+      // Map client values to server values
+      const categoryMap = {
+        'Traffic Noise': 'traffic',
+        'Construction Noise': 'construction',
+        'Industrial Noise': 'industrial',
+        'Public Event / Loudspeaker Noise': 'entertainment',
+        'Generator Noise': 'other',
+        'Other': 'other'
+      };
+
+      const severityMap = {
+        'Low': 'low',
+        'Moderate': 'medium',
+        'High': 'high',
+        'Critical': 'critical'
+      };
+
+      const zoneTypeMap = {
+        'Residential Area': 'residential',
+        'School Zone': 'institutional',
+        'Hospital Zone': 'institutional',
+        'Market Area': 'commercial',
+        'Industrial Area': 'industrial',
+        'Roadside Area': 'mixed',
+        'Other': 'mixed'
+      };
+
       const reportData = {
-        ...formData,
-        decibelLevel: Number(formData.decibelLevel),
-        latitude: formData.latitude || null,
-        longitude: formData.longitude || null
+        title: formData.title,
+        description: formData.description,
+        category: categoryMap[formData.category] || 'other',
+        severity: severityMap[formData.severity] || 'medium',
+        zoneType: zoneTypeMap[formData.zoneType] || 'residential',
+        address: formData.location || formData.address,
+        lat: formData.latitude || null,
+        lng: formData.longitude || null,
+        image: formData.image
       };
 
       const response = await createReport(reportData);
@@ -201,11 +239,11 @@ const AddReport = () => {
         toast.success('Noise report submitted successfully!');
         navigate('/reports');
       } else {
-        toast.error(response.message || 'Failed to submit report');
+        toast.error(response.error || 'Failed to submit report');
       }
     } catch (error) {
       console.error('Submit error:', error);
-      toast.error(error.response?.data?.message || 'Failed to submit report. Please try again.');
+      toast.error(getApiErrorMessage(error, 'Failed to submit report. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -302,7 +340,7 @@ const AddReport = () => {
               {/* Description */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Description
+                  Description *
                 </label>
                 <textarea
                   name="description"
@@ -310,8 +348,15 @@ const AddReport = () => {
                   onChange={handleChange}
                   rows={4}
                   placeholder="Provide details about the noise issue..."
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
+                    errors.description ? 'border-critical-500' : 'border-gray-300 dark:border-gray-600'
+                  }`}
                 />
+                {errors.description && (
+                  <p className="mt-1 text-sm text-critical-600 flex items-center">
+                    <FiAlertCircle className="mr-1" /> {errors.description}
+                  </p>
+                )}
               </div>
             </div>
           </div>

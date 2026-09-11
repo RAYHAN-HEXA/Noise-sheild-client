@@ -21,6 +21,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    headers: {
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:5000',

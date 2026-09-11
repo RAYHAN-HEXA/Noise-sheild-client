@@ -1,4 +1,5 @@
 import apiClient from './client';
+import { requestDeduplicator } from './dedup';
 
 export const createMeasurement = async (measurementData) => {
   const response = await apiClient.post('/measurements', measurementData);
@@ -6,21 +7,25 @@ export const createMeasurement = async (measurementData) => {
 };
 
 export const getReportMeasurements = async (reportId) => {
-  const response = await apiClient.get(`/measurements/report/${reportId}`);
-  return response.data;
+  return requestDeduplicator.execute(`getReportMeasurements:${reportId}`, () =>
+    apiClient.get(`/measurements/report/${reportId}`).then(r => r.data)
+  );
 };
 
-export const getMyMeasurements = async () => {
-  const response = await apiClient.get('/measurements/my-measurements');
-  return response.data;
+export const getMyMeasurements = async (params = {}) => {
+  return requestDeduplicator.execute(`getMyMeasurements:${JSON.stringify(params)}`, () =>
+    apiClient.get('/measurements/my-measurements', { params }).then(r => r.data)
+  );
 };
 
 export const getMeasurementStats = async (reportId) => {
-  const response = await apiClient.get(`/measurements/stats/${reportId}`);
-  return response.data;
+  return requestDeduplicator.execute(`getMeasurementStats:${reportId}`, () =>
+    apiClient.get(`/measurements/stats/${reportId}`).then(r => r.data)
+  );
 };
 
 export const getUserActivity = async () => {
-  const response = await apiClient.get('/measurements/my-activity');
-  return response.data;
+  return requestDeduplicator.execute('getUserActivity', () =>
+    apiClient.get('/measurements/my-activity').then(r => r.data)
+  );
 };

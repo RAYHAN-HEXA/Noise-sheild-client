@@ -1,23 +1,28 @@
 import apiClient from './client';
+import { requestDeduplicator } from './dedup';
 
 export const getAllReports = async (params = {}) => {
-  const response = await apiClient.get('/reports', { params });
-  return response.data;
+  return requestDeduplicator.execute(`getAllReports:${JSON.stringify(params)}`, () =>
+    apiClient.get('/reports', { params }).then(r => r.data)
+  );
 };
 
 export const getRecentReports = async () => {
-  const response = await apiClient.get('/reports/recent');
-  return response.data;
+  return requestDeduplicator.execute('getRecentReports', () =>
+    apiClient.get('/reports/recent').then(r => r.data)
+  );
 };
 
 export const getReportById = async (id) => {
-  const response = await apiClient.get(`/reports/${id}`);
-  return response.data;
+  return requestDeduplicator.execute(`getReportById:${id}`, () =>
+    apiClient.get(`/reports/${id}`).then(r => r.data)
+  );
 };
 
-export const getMyReports = async () => {
-  const response = await apiClient.get('/reports/my-reports');
-  return response.data;
+export const getMyReports = async (params = {}) => {
+  return requestDeduplicator.execute(`getMyReports:${JSON.stringify(params)}`, () =>
+    apiClient.get('/reports/my-reports', { params }).then(r => r.data)
+  );
 };
 
 export const createReport = async (reportData) => {
@@ -36,11 +41,7 @@ export const deleteReport = async (id) => {
 };
 
 export const getMapData = async (params = {}) => {
-  const response = await apiClient.get('/reports/map-data', { params });
-  return response.data;
-};
-
-export const getCategoryStats = async () => {
-  const response = await apiClient.get('/reports/category-stats');
-  return response.data;
+  return requestDeduplicator.execute(`getMapData:${JSON.stringify(params)}`, () =>
+    apiClient.get('/reports/map-data', { params }).then(r => r.data)
+  );
 };

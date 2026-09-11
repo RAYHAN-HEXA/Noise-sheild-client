@@ -5,7 +5,8 @@ import { motion } from 'framer-motion';
 import ReportCard from '../components/ReportCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
-import { getRecentReports, getStatistics } from '../api/stats';
+import { getStatistics } from '../api/stats';
+import { getRecentReports } from '../api/reports';
 import { toast } from 'react-toastify';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -33,7 +34,7 @@ const noiseCategories = [
     color: 'from-purple-500 to-purple-600'
   },
   {
-    id: 'public-event',
+    id: 'entertainment',
     name: 'Public Event / Loudspeaker',
     icon: '📢',
     description: 'Concerts, events, and public announcements',
@@ -134,7 +135,7 @@ const Home = () => {
       ]);
 
       if (reportsRes.success) {
-        setRecentReports(reportsRes.data);
+        setRecentReports(reportsRes.data.reports || []);
       }
 
       if (statsRes.success) {
@@ -249,7 +250,7 @@ const Home = () => {
             {noiseCategories.map((category) => (
               <Link
                 key={category.id}
-                to={`/reports?category=${encodeURIComponent(category.name)}`}
+                to={`/reports?category=${encodeURIComponent(category.id)}`}
                 className="group"
               >
                 <div className="bg-gray-50 dark:bg-gray-700 rounded-xl p-6 hover:shadow-medium transition-all duration-300 group-hover:-translate-y-1">
@@ -290,8 +291,8 @@ const Home = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               <StatCard
                 icon={FiUsers}
-                label="Total Users"
-                value={stats.totalUsers}
+                label="Community Members"
+                value={stats.activeUsers}
                 color="bg-primary-500"
               />
               <StatCard
@@ -302,8 +303,8 @@ const Home = () => {
               />
               <StatCard
                 icon={FiTrendingUp}
-                label="Pending Reports"
-                value={stats.pendingReports}
+                label="Measurements"
+                value={stats.totalMeasurements}
                 color="bg-warning-500"
               />
               <StatCard

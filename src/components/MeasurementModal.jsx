@@ -3,19 +3,18 @@ import { FiX, FiLoader } from 'react-icons/fi';
 import { createMeasurement } from '../api/measurements';
 import { toast } from 'react-toastify';
 import { useAuth } from '../contexts/AuthContext';
+import { getApiErrorMessage } from '../utils/format';
+
+// Server validates decibels between 0 and 140
+const MAX_DECIBELS = 140;
 
 const MeasurementModal = ({ report, onClose, onSuccess }) => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     reportId: report?._id || '',
-    reportTitle: report?.title || '',
-    category: report?.category || '',
-    location: report?.location || '',
-    decibelLevel: '',
-    measurementNote: '',
-    measurementTime: '',
-    additionalInfo: ''
+    decibels: '',
+    note: ''
   });
   const [errors, setErrors] = useState({});
 
@@ -23,10 +22,7 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
     if (report) {
       setFormData(prev => ({
         ...prev,
-        reportId: report._id,
-        reportTitle: report.title,
-        category: report.category,
-        location: report.location
+        reportId: report._id
       }));
     }
   }, [report]);
@@ -34,8 +30,8 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
   const validateForm = () => {
     const newErrors = {};
 
-    if (!formData.decibelLevel || isNaN(formData.decibelLevel) || formData.decibelLevel < 0 || formData.decibelLevel > 180) {
-      newErrors.decibelLevel = 'Decibel level must be between 0 and 180';
+    if (!formData.decibels || isNaN(formData.decibels) || formData.decibels < 0 || formData.decibels > MAX_DECIBELS) {
+      newErrors.decibels = `Decibel level must be between 0 and ${MAX_DECIBELS}`;
     }
 
     setErrors(newErrors);
@@ -65,8 +61,9 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
 
     try {
       const measurementData = {
-        ...formData,
-        decibelLevel: Number(formData.decibelLevel)
+        reportId: formData.reportId,
+        decibels: Number(formData.decibels),
+        note: formData.note || undefined
       };
 
       const response = await createMeasurement(measurementData);
@@ -75,15 +72,19 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
         toast.success('Measurement added successfully');
         onSuccess(response.data);
       } else {
-        toast.error(response.message || 'Failed to add measurement');
+        toast.error(response.error || 'Failed to add measurement');
       }
     } catch (error) {
       console.error('Submit error:', error);
-      toast.error(error.response?.data?.message || 'Failed to add measurement');
+      toast.error(getApiErrorMessage(error, 'Failed to add measurement'));
     } finally {
       setLoading(false);
     }
   };
+
+  const locationDisplay = typeof report?.location === 'string'
+    ? report.location
+    : report?.location?.address || 'Unknown';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
@@ -103,7 +104,7 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3 mb-4">
             <p className="text-sm font-medium text-gray-900 dark:text-white">{report?.title}</p>
-            <p className="text-xs text-gray-600 dark:text-gray-400">{report?.location}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400">{locationDisplay}</p>
           </div>
 
           <div>
@@ -112,15 +113,15 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
             </label>
             <input
               type="number"
-              name="decibelLevel"
-              value={formData.decibelLevel}
+              name="decibels"
+              value={formData.decibels}
               onChange={handleChange}
               placeholder="e.g., 88"
               className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
-                errors.decibelLevel ? 'border-critical-500' : 'border-gray-300 dark:border-gray-600'
+                errors.decibels ? 'border-critical-500' : 'border-gray-300 dark:border-gray-600'
               }`}
             />
-            {errors.decibelLevel && <p className="mt-1 text-sm text-critical-600">{errors.decibelLevel}</p>}
+            {errors.decibels && <p className="mt-1 text-sm text-critical-600">{errors.decibels}</p>}
           </div>
 
           <div>
@@ -128,38 +129,11 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
               Measurement Note
             </label>
             <textarea
-              name="measurementNote"
-              value={formData.measurementNote}
+              name="note"
+              value={formData.note}
               onChange={handleChange}
-              rows={2}
+              rows={3}
               placeholder="Describe what you heard..."
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Measurement Time
-            </label>
-            <input
-              type="time"
-              name="measurementTime"
-              value={formData.measurementTime}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Additional Information
-            </label>
-            <textarea
-              name="additionalInfo"
-              value={formData.additionalInfo}
-              onChange={handleChange}
-              rows={2}
-              placeholder="Any other details..."
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
             />
           </div>
@@ -167,7 +141,7 @@ const MeasurementModal = ({ report, onClose, onSuccess }) => {
           {/* Info about who is submitting */}
           <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3">
             <p className="text-sm text-blue-800 dark:text-blue-300">
-              Submitting as: <span className="font-medium">{user?.name}</span> ({user?.email})
+              Submitting as: <span className="font-medium">{user?.name || user?.displayName}</span> ({user?.email})
             </p>
           </div>
 

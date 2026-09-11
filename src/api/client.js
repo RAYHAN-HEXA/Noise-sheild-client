@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { dataCache } from '../utils/cache';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -8,7 +9,7 @@ const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json'
   },
-  timeout: 15000
+  timeout: 10000, // Reduced from 15000 to 10000
 });
 
 // Request interceptor to add auth token
@@ -25,9 +26,16 @@ apiClient.interceptors.request.use(
   }
 );
 
-// Response interceptor to handle errors
+// Response interceptor to handle errors and caching
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Cache GET requests
+    if (response.config.method === 'get') {
+      const cacheKey = response.config.url;
+      dataCache.set(cacheKey, response.data, 2 * 60 * 1000); // Cache for 2 minutes
+    }
+    return response;
+  },
   (error) => {
     // Handle 401 unauthorized
     if (error.response?.status === 401) {

@@ -1,21 +1,20 @@
 import apiClient from './client';
+import { requestDeduplicator } from './dedup';
 
 export const getStatistics = async () => {
-  const response = await apiClient.get('/stats');
-  return response.data;
+  return requestDeduplicator.execute('getStatistics', () =>
+    apiClient.get('/stats').then(r => r.data)
+  );
 };
 
 export const getUserStatistics = async () => {
-  const response = await apiClient.get('/stats/user');
-  return response.data;
+  return requestDeduplicator.execute('getUserStatistics', () =>
+    apiClient.get('/stats/user').then(r => r.data)
+  );
 };
 
 export const getDecibelStats = async () => {
-  const response = await apiClient.get('/stats/decibel');
-  return response.data;
-};
-
-export const getRecentReports = async () => {
-  const response = await apiClient.get('/stats/reports');
-  return response.data;
+  return requestDeduplicator.execute('getDecibelStats', () =>
+    apiClient.get('/stats/decibel').then(r => r.data)
+  );
 };

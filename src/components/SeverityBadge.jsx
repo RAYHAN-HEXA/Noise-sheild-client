@@ -1,6 +1,9 @@
 import clsx from 'clsx';
+import { normalizeSeverity } from '../utils/format';
 
 const SeverityBadge = ({ severity, size = 'md' }) => {
+  severity = normalizeSeverity(severity);
+
   const sizes = {
     sm: 'text-xs px-2 py-0.5',
     md: 'text-sm px-2.5 py-1',

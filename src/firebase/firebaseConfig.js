@@ -1,15 +1,15 @@
+// Import the functions you need from the SDKs you need
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 
-// Firebase configuration from environment variables
+// Your web app's Firebase configuration
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
+  apiKey: "AIzaSyBzvKnW5dueod1-ubj3wRyehIXTtLON0m8",
+  authDomain: "zapshift-8f9b1.firebaseapp.com",
+  projectId: "zapshift-8f9b1",
+  storageBucket: "zapshift-8f9b1.firebasestorage.app",
+  messagingSenderId: "216001978594",
+  appId: "1:216001978594:web:a17f5ae90ccaad3bc7bebb"
 };
 
 // Initialize Firebase

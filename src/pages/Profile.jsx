@@ -19,7 +19,7 @@ const Profile = () => {
     try {
       const response = await getUserStatistics();
       if (response.success) {
-        setStats(response.data);
+        setStats(response.data?.stats || null);
       }
     } catch (error) {
       console.error('Failed to fetch user stats:', error);
@@ -151,7 +151,7 @@ const Profile = () => {
                   <FiFileText className="text-primary-500 text-xl" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.totalReports}</p>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.reportsCreated ?? 0}</p>
                   <p className="text-sm text-gray-600 dark:text-gray-400">Reports Submitted</p>
                 </div>
               </div>
@@ -161,33 +161,33 @@ const Profile = () => {
                   <FiTrendingUp className="text-secondary-500 text-xl" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.totalMeasurements}</p>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.measurementsContributed ?? 0}</p>
                   <p className="text-sm text-gray-600 dark:text-gray-400">Measurements Added</p>
                 </div>
               </div>
-            </div>
 
-            {stats.recentReports && stats.recentReports.length > 0 && (
-              <div className="mt-6">
-                <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Recent Activity</h4>
-                <div className="space-y-2">
-                  {stats.recentReports.slice(0, 3).map((report) => (
-                    <div
-                      key={report._id}
-                      className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg"
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className="w-2 h-2 bg-primary-500 rounded-full"></div>
-                        <span className="text-sm text-gray-900 dark:text-white">{report.title}</span>
-                      </div>
-                      <span className="text-xs text-gray-500">
-                        {new Date(report.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  ))}
+              <div className="flex items-center space-x-3 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                <div className="w-12 h-12 bg-success-100 dark:bg-success-900/30 rounded-lg flex items-center justify-center">
+                  <FiShield className="text-success-500 text-xl" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.resolvedReports ?? 0}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Resolved Reports</p>
                 </div>
               </div>
-            )}
+
+              <div className="flex items-center space-x-3 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                <div className="w-12 h-12 bg-warning-100 dark:bg-warning-900/30 rounded-lg flex items-center justify-center">
+                  <FiTrendingUp className="text-warning-500 text-xl" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                    {stats.averageDecibelsMeasured ? `${stats.averageDecibelsMeasured} dB` : 'N/A'}
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Avg Measurement</p>
+                </div>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-soft p-6">

@@ -11,6 +11,7 @@ import SeverityBadge from '../components/SeverityBadge';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmModal from '../components/ConfirmModal';
 import ReportUpdateModal from '../components/ReportUpdateModal';
+import { getApiErrorMessage, formatLabel } from '../utils/format';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 
@@ -37,7 +38,7 @@ const MyReports = () => {
     try {
       const response = await getMyReports();
       if (response.success) {
-        setReports(response.data);
+        setReports(response.data.reports || []);
       }
     } catch (error) {
       console.error('Failed to fetch reports:', error);
@@ -58,7 +59,7 @@ const MyReports = () => {
       }
     } catch (error) {
       console.error('Delete error:', error);
-      toast.error(error.response?.data?.message || 'Failed to delete report');
+      toast.error(getApiErrorMessage(error, 'Failed to delete report'));
     }
   };
 
@@ -87,8 +88,8 @@ const MyReports = () => {
         index + 1,
         report.title,
         report.category,
-        report.location,
-        `${report.decibelLevel} dB`,
+        typeof report.location === "string" ? report.location : report.location?.address || "Unknown",
+        `${(report.decibels || report.decibelLevel)} dB`,
         report.severity,
         report.status,
         new Date(report.createdAt).toLocaleDateString()
@@ -140,11 +141,19 @@ const MyReports = () => {
     }
   };
 
-  const filteredReports = reports.filter(report =>
-    report.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    report.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    report.category.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredReports = reports.filter(report => {
+    const search = searchTerm.toLowerCase();
+    const locationText = (
+      typeof report.location === 'string'
+        ? report.location
+        : report.location?.address || ''
+    ).toLowerCase();
+    return (
+      report.title.toLowerCase().includes(search) ||
+      locationText.includes(search) ||
+      (report.category || '').toLowerCase().includes(search)
+    );
+  });
 
   if (loading) {
     return <LoadingSpinner text="Loading your reports..." />;
@@ -253,10 +262,10 @@ const MyReports = () => {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
-                        {report.location}
+                        {typeof report.location === "string" ? report.location : report.location?.address || "Unknown"}
                       </td>
                       <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                        {report.decibelLevel} dB
+                        {(report.decibels || report.decibelLevel)} dB
                       </td>
                       <td className="px-6 py-4">
                         <SeverityBadge severity={report.severity} size="sm" />
@@ -330,7 +339,7 @@ const MyReports = () => {
                       <div>
                         <h3 className="font-medium text-gray-900 dark:text-white">{report.title}</h3>
                         <p className="text-sm text-gray-500">{report.category}</p>
-                        <p className="text-sm text-gray-600 dark:text-gray-400">{report.location}</p>
+                        <p className="text-sm text-gray-600 dark:text-gray-400">{typeof report.location === "string" ? report.location : report.location?.address || "Unknown"}</p>
                       </div>
                     </div>
                   </div>
@@ -338,7 +347,7 @@ const MyReports = () => {
                   <div className="flex flex-wrap gap-2 mb-3">
                     <div className="flex items-center space-x-1 text-sm">
                       <span className="font-medium text-gray-900 dark:text-white">
-                        {report.decibelLevel} dB
+                        {(report.decibels || report.decibelLevel)} dB
                       </span>
                     </div>
                     <SeverityBadge severity={report.severity} size="sm" />

@@ -7,7 +7,7 @@ import { motion } from 'framer-motion';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 const Register = () => {
-  const { register, googleLogin, isAuthenticated, loading } = useAuth();
+  const { register, googleLogin, isAuthenticated, loading, syncing } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -19,6 +19,9 @@ const Register = () => {
   });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  // True after the Google popup closed successfully, while the backend
+  // JWT exchange from AuthContext is still in flight
+  const [awaitingSync, setAwaitingSync] = useState(false);
 
   // Get the intended destination from location state
   const from = location.state?.from || '/';
@@ -28,6 +31,17 @@ const Register = () => {
       navigate(from, { replace: true });
     }
   }, [isAuthenticated, loading, navigate, from]);
+
+  // Resolve the Google sign-up once the backend sync completes (or fails)
+  useEffect(() => {
+    if (!awaitingSync || syncing) return;
+    setAwaitingSync(false);
+    if (isAuthenticated) {
+      toast.success('Registration successful! Welcome to ZoneShield.');
+    } else {
+      toast.error('Google sign-up succeeded but account sync failed. Please try again.');
+    }
+  }, [awaitingSync, syncing, isAuthenticated]);
 
   const validateForm = () => {
     const newErrors = {};
@@ -105,8 +119,8 @@ const Register = () => {
       const result = await googleLogin();
 
       if (result.success) {
-        toast.success('Registration successful! Welcome to ZoneShield.');
-        navigate(from, { replace: true });
+        // Navigation happens via the auth effect once the JWT sync lands
+        setAwaitingSync(true);
       } else {
         toast.error(result.message);
       }
@@ -282,11 +296,20 @@ const Register = () => {
             {/* Google Login */}
             <button
               onClick={handleGoogleLogin}
-              disabled={submitting}
+              disabled={submitting || awaitingSync}
               className="w-full py-3 px-4 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <FiChrome className="text-red-500" />
-              <span className="text-gray-700 dark:text-gray-300">Sign up with Google</span>
+              {awaitingSync ? (
+                <span className="flex items-center justify-center">
+                  <div className="spinner mr-2"></div>
+                  Finishing sign up...
+                </span>
+              ) : (
+                <>
+                  <FiChrome className="text-red-500" />
+                  <span className="text-gray-700 dark:text-gray-300">Sign up with Google</span>
+                </>
+              )}
             </button>
 
             {/* Login Link */}

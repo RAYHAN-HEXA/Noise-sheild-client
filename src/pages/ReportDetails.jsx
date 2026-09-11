@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FiMapPin, FiVolume2, FiClock, FiCalendar, FiUser, FiEdit, FiTrash2, FiPlus, FiArrowLeft, FiImage, FiTrendingUp, FiActivity } from 'react-icons/fi';
-import { formatDistanceToNow } from 'date-fns';
+import { FiMapPin, FiVolume2, FiClock, FiCalendar, FiUser, FiEdit, FiTrash2, FiPlus, FiArrowLeft, FiTrendingUp, FiActivity, FiFileText } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import { useAuth } from '../contexts/AuthContext';
 import { getReportById, deleteReport } from '../api/reports';
-import { getReportMeasurements, getMeasurementStats, createMeasurement } from '../api/measurements';
+import { getReportMeasurements, getMeasurementStats } from '../api/measurements';
 import { toast } from 'react-toastify';
 import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
@@ -14,6 +13,7 @@ import StatusBadge from '../components/StatusBadge';
 import ReportUpdateModal from '../components/ReportUpdateModal';
 import MeasurementModal from '../components/MeasurementModal';
 import ConfirmModal from '../components/ConfirmModal';
+import { formatLabel, getApiErrorMessage } from '../utils/format';
 
 const ReportDetails = () => {
   const { id } = useParams();
@@ -34,27 +34,37 @@ const ReportDetails = () => {
 
   const fetchData = async () => {
     try {
-      const [reportRes, measurementsRes, statsRes] = await Promise.all([
-        getReportById(id),
+      // Fetch report first - this is critical
+      const reportRes = await getReportById(id);
+
+      if (reportRes.success && reportRes.data?.report) {
+        setReport(reportRes.data.report);
+        setIsOwner(user?.email === reportRes.data.report.reporterEmail);
+      } else {
+        // If report fails, show error and stop
+        toast.error(reportRes.error || 'Failed to load report');
+        setLoading(false);
+        return;
+      }
+
+      // Fetch measurements and stats in parallel - these are optional
+      const [measurementsRes, statsRes] = await Promise.allSettled([
         getReportMeasurements(id),
         getMeasurementStats(id)
       ]);
 
-      if (reportRes.success) {
-        setReport(reportRes.data);
-        setIsOwner(user?.email === reportRes.data.reporterEmail);
+      // Handle measurements
+      if (measurementsRes.status === 'fulfilled' && measurementsRes.value?.success) {
+        setMeasurements(measurementsRes.value.data?.measurements || []);
       }
 
-      if (measurementsRes.success) {
-        setMeasurements(measurementsRes.data);
-      }
-
-      if (statsRes.success) {
-        setStats(statsRes.data);
+      // Handle stats
+      if (statsRes.status === 'fulfilled' && statsRes.value?.success) {
+        setStats(statsRes.value.data?.stats);
       }
     } catch (error) {
       console.error('Failed to fetch report details:', error);
-      toast.error('Failed to load report details');
+      toast.error(getApiErrorMessage(error, 'Failed to load report details'));
     } finally {
       setLoading(false);
     }
@@ -67,11 +77,11 @@ const ReportDetails = () => {
         toast.success('Report deleted successfully');
         navigate('/my-reports');
       } else {
-        toast.error(response.message || 'Failed to delete report');
+        toast.error(response.error || 'Failed to delete report');
       }
     } catch (error) {
       console.error('Delete error:', error);
-      toast.error(error.response?.data?.message || 'Failed to delete report');
+      toast.error(getApiErrorMessage(error, 'Failed to delete report'));
     }
   };
 
@@ -79,7 +89,7 @@ const ReportDetails = () => {
     setMeasurements(prev => [newMeasurement, ...prev]);
     // Refresh stats
     getMeasurementStats(id).then(res => {
-      if (res.success) setStats(res.data);
+      if (res.success) setStats(res.data.stats);
     });
   };
 
@@ -113,7 +123,8 @@ const ReportDetails = () => {
     );
   }
 
-  const risk = getDecibelRisk(report.decibelLevel);
+  const decibelValue = report.decibels ?? report.decibelLevel ?? 0;
+  const risk = getDecibelRisk(decibelValue);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8">
@@ -150,7 +161,7 @@ const ReportDetails = () => {
             <div className="relative h-64 md:h-80 bg-gradient-to-br from-primary-100 to-secondary-100 dark:from-primary-900 dark:to-secondary-900 flex items-center justify-center">
               <div className="text-center">
                 <div className="text-6xl mb-4">🔊</div>
-                <p className="text-xl text-gray-600 dark:text-gray-400">{report.category}</p>
+                <p className="text-xl text-gray-600 dark:text-gray-400">{formatLabel(report.category)}</p>
               </div>
               <div className="absolute top-4 right-4 flex space-x-2">
                 <SeverityBadge severity={report.severity} />
@@ -205,8 +216,8 @@ const ReportDetails = () => {
                 <div>
                   <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">Noise Level</p>
                   <div className="flex items-baseline space-x-2">
-                    <span className={`text-5xl font-bold ${getDecibelColor(report.decibelLevel)}`}>
-                      {report.decibelLevel}
+                    <span className={`text-5xl font-bold ${getDecibelColor(decibelValue)}`}>
+                      {decibelValue}
                     </span>
                     <span className="text-gray-600 dark:text-gray-400">dB</span>
                   </div>
@@ -226,7 +237,7 @@ const ReportDetails = () => {
                     risk.color === 'warning' ? 'bg-warning-500' :
                     'bg-critical-500'
                   }`}
-                  style={{ width: `${Math.min((report.decibelLevel / 120) * 100, 100)}%` }}
+                  style={{ width: `${Math.min((decibelValue / 120) * 100, 100)}%` }}
                 />
               </div>
               <div className="flex justify-between mt-2 text-xs text-gray-500 dark:text-gray-400">
@@ -246,9 +257,13 @@ const ReportDetails = () => {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600 dark:text-gray-400">Location</p>
-                  <p className="font-medium text-gray-900 dark:text-white">{report.location}</p>
-                  {report.address && (
-                    <p className="text-sm text-gray-500 dark:text-gray-500">{report.address}</p>
+                  <p className="font-medium text-gray-900 dark:text-white">
+                    {typeof report.location === 'string' ? report.location : report.location?.address || 'Unknown'}
+                  </p>
+                  {typeof report.location === 'object' && report.location?.coordinates?.lat && (
+                    <p className="text-sm text-gray-500 dark:text-gray-500">
+                      Coordinates: {report.location.coordinates.lat}, {report.location.coordinates.lng}
+                    </p>
                   )}
                 </div>
               </div>
@@ -259,17 +274,7 @@ const ReportDetails = () => {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600 dark:text-gray-400">Category</p>
-                  <p className="font-medium text-gray-900 dark:text-white">{report.category}</p>
-                </div>
-              </div>
-
-              <div className="flex items-start space-x-3">
-                <div className="w-10 h-10 bg-accent-100 dark:bg-accent-900/30 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <FiClock className="text-accent-500" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Time Period</p>
-                  <p className="font-medium text-gray-900 dark:text-white">{report.timePeriod}</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{formatLabel(report.category)}</p>
                 </div>
               </div>
 
@@ -279,35 +284,21 @@ const ReportDetails = () => {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600 dark:text-gray-400">Zone Type</p>
-                  <p className="font-medium text-gray-900 dark:text-white">{report.zoneType}</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{formatLabel(report.zoneType)}</p>
                 </div>
               </div>
 
-              {report.noiseDuration && (
-                <div className="flex items-start space-x-3">
-                  <div className="w-10 h-10 bg-orange-100 dark:bg-orange-900/30 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <FiTrendingUp className="text-orange-500" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Duration</p>
-                    <p className="font-medium text-gray-900 dark:text-white">{report.noiseDuration}</p>
-                  </div>
+              <div className="flex items-start space-x-3">
+                <div className="w-10 h-10 bg-orange-100 dark:bg-orange-900/30 rounded-lg flex items-center justify-center flex-shrink-0">
+                  <FiClock className="text-orange-500" />
                 </div>
-              )}
-
-              {report.latitude && report.longitude && (
-                <div className="flex items-start space-x-3">
-                  <div className="w-10 h-10 bg-green-100 dark:bg-green-900/30 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <FiMapPin className="text-green-500" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Coordinates</p>
-                    <p className="font-medium text-gray-900 dark:text-white text-sm">
-                      {report.latitude.toFixed(4)}, {report.longitude.toFixed(4)}
-                    </p>
-                  </div>
+                <div>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Reported</p>
+                  <p className="font-medium text-gray-900 dark:text-white">
+                    {new Date(report.createdAt).toLocaleString()}
+                  </p>
                 </div>
-              )}
+              </div>
             </div>
 
             {/* Description */}
@@ -348,15 +339,15 @@ const ReportDetails = () => {
                 <p className="text-sm text-gray-600 dark:text-gray-400">Measurements</p>
               </div>
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 text-center">
-                <p className="text-2xl font-bold text-secondary-500">{Math.round(stats.averageDecibel)}</p>
+                <p className="text-2xl font-bold text-secondary-500">{Math.round(stats.average)}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-400">Average dB</p>
               </div>
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 text-center">
-                <p className="text-2xl font-bold text-success-500">{stats.highestDecibel}</p>
+                <p className="text-2xl font-bold text-success-500">{stats.max}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-400">Highest dB</p>
               </div>
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 text-center">
-                <p className="text-2xl font-bold text-warning-500">{stats.riskLevel}</p>
+                <p className="text-2xl font-bold text-warning-500 capitalize">{stats.riskLevel}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-400">Risk Level</p>
               </div>
             </div>
@@ -387,7 +378,9 @@ const ReportDetails = () => {
                     <div>
                       <p className="font-medium text-gray-900 dark:text-white">{measurement.measurerName}</p>
                       <p className="text-sm text-gray-600 dark:text-gray-400">
-                        {measurement.measurementTime || new Date(measurement.date).toLocaleString()}
+                        {measurement.measurementTime
+                          ? new Date(measurement.measurementTime).toLocaleString()
+                          : 'Recently'}
                       </p>
                       {measurement.measurementNote && (
                         <p className="text-sm text-gray-500 mt-1">{measurement.measurementNote}</p>
@@ -412,25 +405,6 @@ const ReportDetails = () => {
             />
           )}
         </motion.div>
-
-        {/* Map Location */}
-        {report.latitude && report.longitude && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="bg-white dark:bg-gray-800 rounded-xl shadow-soft overflow-hidden"
-          >
-            <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Report Location</h2>
-            </div>
-            <div className="h-64 bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
-              <p className="text-gray-500 dark:text-gray-400">
-                Map view available in Noise Map page
-              </p>
-            </div>
-          </motion.div>
-        )}
       </div>
 
       {/* Modals */}

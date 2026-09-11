@@ -31,7 +31,40 @@ const MyNoiseLog = () => {
     try {
       const response = await getUserActivity();
       if (response.success) {
-        setActivities(response.data);
+        // Transform server response to activities array
+        const activityData = response.data.activity || response.data;
+
+        // Combine reports and measurements into a single activities array
+        const reports = (activityData.recentReports || []).map(r => ({
+          _id: r._id,
+          activityType: 'Report',
+          title: r.title,
+          category: r.category,
+          location: r.location?.address || r.location || 'Unknown',
+          decibelLevel: r.decibels || null,
+          severity: r.severity,
+          status: r.status,
+          createdAt: r.createdAt
+        }));
+
+        const measurements = (activityData.recentMeasurements || []).map(m => ({
+          _id: m._id,
+          activityType: 'Measurement',
+          title: m.reportId?.title || 'Measurement',
+          category: m.reportId?.category || 'N/A',
+          location: 'N/A',
+          decibelLevel: m.decibels,
+          severity: m.riskLevel || 'N/A',
+          status: 'Completed',
+          createdAt: m.measuredAt
+        }));
+
+        // Combine and sort by date
+        const allActivities = [...reports, ...measurements].sort(
+          (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+        );
+
+        setActivities(allActivities);
       }
     } catch (error) {
       console.error('Failed to fetch activity:', error);
@@ -57,7 +90,7 @@ const MyNoiseLog = () => {
       // User info
       doc.setTextColor(0, 0, 0);
       doc.setFontSize(11);
-      doc.text(`User: ${user?.name || 'N/A'}`, 14, 50);
+      doc.text(`User: ${user?.displayName || 'N/A'}`, 14, 50);
       doc.text(`Email: ${user?.email || 'N/A'}`, 14, 58);
       doc.text(`Total Activities: ${activities.length}`, 14, 66);
 
@@ -109,18 +142,19 @@ const MyNoiseLog = () => {
     }
   };
 
-  const filteredActivities = activities.filter(activity => {
+  const filteredActivities = (Array.isArray(activities) ? activities : []).filter(activity => {
     if (filter === 'all') return true;
-    return activity.activityType.toLowerCase() === filter;
+    return activity.activityType?.toLowerCase() === filter;
   });
 
   // Stats
+  const safeActivities = Array.isArray(activities) ? activities : [];
   const stats = {
-    total: activities.length,
-    reports: activities.filter(a => a.activityType === 'Report').length,
-    measurements: activities.filter(a => a.activityType === 'Measurement').length,
-    avgDecibel: activities.length > 0
-      ? Math.round(activities.filter(a => a.decibelLevel).reduce((sum, a) => sum + (a.decibelLevel || 0), 0) / activities.filter(a => a.decibelLevel).length)
+    total: safeActivities.length,
+    reports: safeActivities.filter(a => a.activityType === 'Report').length,
+    measurements: safeActivities.filter(a => a.activityType === 'Measurement').length,
+    avgDecibel: safeActivities.length > 0
+      ? Math.round(safeActivities.filter(a => a.decibelLevel).reduce((sum, a) => sum + (a.decibelLevel || 0), 0) / safeActivities.filter(a => a.decibelLevel).length)
       : 0
   };
 
@@ -261,7 +295,7 @@ const MyNoiseLog = () => {
           <div className="space-y-4">
             {filteredActivities.map((activity) => (
               <div
-                key={activity.id}
+                key={activity._id}
                 className="bg-white dark:bg-gray-800 rounded-xl p-4 md:p-6 shadow-soft hover:shadow-medium transition-shadow"
               >
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">

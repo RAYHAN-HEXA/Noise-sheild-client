@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FiMenu, FiX, FiMap, FiList, FiPlus, FiUser, FiLogOut, FiMoon, FiSun } from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -9,7 +9,20 @@ const Navbar = () => {
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdown, setProfileDropdown] = useState(false);
+  const profileRef = useRef(null);
   const navigate = useNavigate();
+
+  // Close profile dropdown when clicking outside of it
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setProfileDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
 
   const handleLogout = async () => {
     const result = await logout();
@@ -99,7 +112,7 @@ const Navbar = () => {
               </button>
 
               {/* Profile Dropdown */}
-              <div className="relative">
+              <div className="relative" ref={profileRef}>
                 <button
                   onClick={() => setProfileDropdown(!profileDropdown)}
                   className="flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
@@ -130,11 +143,15 @@ const Navbar = () => {
                       <Link
                         to="/profile"
                         className="block px-4 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                        onClick={() => setProfileDropdown(false)}
                       >
                         Profile
                       </Link>
                       <button
-                        onClick={handleLogout}
+                        onClick={() => {
+                          setProfileDropdown(false);
+                          handleLogout();
+                        }}
                         className="w-full text-left px-4 py-2 text-critical-600 dark:text-critical-400 hover:bg-critical-50 dark:hover:bg-critical-900/20 transition-colors flex items-center space-x-2"
                       >
                         <FiLogOut />
@@ -166,6 +183,15 @@ const Navbar = () => {
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
           <div className="px-4 py-4 space-y-3">
+            {/* Theme toggle (desktop toggle is hidden on mobile) */}
+            <button
+              onClick={toggleTheme}
+              className="flex items-center space-x-2 py-2 text-gray-600 dark:text-gray-300 w-full"
+            >
+              {isDark ? <FiSun className="text-yellow-400" /> : <FiMoon />}
+              <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+            </button>
+
             {!isAuthenticated ? (
               <>
                 {publicLinks.map((link) => (

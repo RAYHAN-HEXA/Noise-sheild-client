@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { FiMail, FiLock, FiAlertCircle, FiChrome } from 'react-icons/fi';
+import { FiMail, FiLock, FiAlertCircle, FiChrome, FiShield } from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'react-toastify';
 import { motion } from 'framer-motion';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 const Login = () => {
-  const { login, googleLogin, isAuthenticated, loading } = useAuth();
+  const { login, googleLogin, isAuthenticated, loading, syncing } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -17,6 +17,9 @@ const Login = () => {
   });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  // True after the Google popup closed successfully, while the backend
+  // JWT exchange from AuthContext is still in flight
+  const [awaitingSync, setAwaitingSync] = useState(false);
 
   // Get the intended destination from location state
   const from = location.state?.from || '/';
@@ -26,6 +29,17 @@ const Login = () => {
       navigate(from, { replace: true });
     }
   }, [isAuthenticated, loading, navigate, from]);
+
+  // Resolve the Google sign-in once the backend sync completes (or fails)
+  useEffect(() => {
+    if (!awaitingSync || syncing) return;
+    setAwaitingSync(false);
+    if (isAuthenticated) {
+      toast.success('Login successful!');
+    } else {
+      toast.error('Google sign-in succeeded but account sync failed. Please try again.');
+    }
+  }, [awaitingSync, syncing, isAuthenticated]);
 
   const validateForm = () => {
     const newErrors = {};
@@ -85,8 +99,8 @@ const Login = () => {
       const result = await googleLogin();
 
       if (result.success) {
-        toast.success('Login successful!');
-        navigate(from, { replace: true });
+        // Navigation happens via the auth effect once the JWT sync lands
+        setAwaitingSync(true);
       } else {
         toast.error(result.message);
       }
@@ -208,11 +222,45 @@ const Login = () => {
             {/* Google Login */}
             <button
               onClick={handleGoogleLogin}
-              disabled={submitting}
+              disabled={submitting || awaitingSync}
               className="w-full py-3 px-4 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <FiChrome className="text-red-500" />
-              <span className="text-gray-700 dark:text-gray-300">Sign in with Google</span>
+              {awaitingSync ? (
+                <span className="flex items-center justify-center">
+                  <div className="spinner mr-2"></div>
+                  Finishing sign in...
+                </span>
+              ) : (
+                <>
+                  <FiChrome className="text-red-500" />
+                  <span className="text-gray-700 dark:text-gray-300">Sign in with Google</span>
+                </>
+              )}
+            </button>
+
+            {/* Fast Login Button */}
+            <button
+              onClick={async () => {
+                setSubmitting(true);
+                try {
+                  const result = await login('testA@gmail.com', 'Family2026');
+                  if (result.success) {
+                    toast.success('Fast login successful!');
+                    navigate(from, { replace: true });
+                  } else {
+                    toast.error(result.message || 'Login failed. Try the admin setup page.');
+                  }
+                } catch (error) {
+                  toast.error('Fast login failed. Please register first.');
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              disabled={submitting}
+              className="w-full py-3 px-4 bg-gradient-to-r from-primary-500 to-secondary-500 text-white rounded-lg hover:from-primary-600 hover:to-secondary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all font-medium flex items-center justify-center space-x-2"
+            >
+              <FiShield className="text-white" />
+              <span>Fast Login (Explore)</span>
             </button>
 
             {/* Register Link */}

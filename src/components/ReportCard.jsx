@@ -1,22 +1,67 @@
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
-import { FiMapPin, FiVolume2, FiClock } from 'react-icons/fi';
 import { formatDistanceToNow } from 'date-fns';
-import SeverityBadge from './SeverityBadge';
-import StatusBadge from './StatusBadge';
+import { normalizeSeverity, normalizeStatus, formatLabel } from '../utils/format';
 
-const ReportCard = ({ report }) => {
+const ReportCard = memo(({ report }) => {
+  if (!report) {
+    return <div className="p-4 text-red-500">Invalid report data</div>;
+  }
+
+  // Safe destructuring with defaults
   const {
-    _id,
-    title,
-    category,
+    _id = '',
+    title = 'Untitled Report',
+    category = 'Unknown',
     location,
+    decibels,
     decibelLevel,
-    severity,
-    status,
+    severity = 'Low',
+    status = 'Pending',
     image,
-    date,
     createdAt
   } = report;
+
+  const severityLabel = normalizeSeverity(severity);
+  const statusLabel = normalizeStatus(status);
+
+  // Use decibels if available, otherwise fallback to decibelLevel
+  const decibelValue = decibels ?? decibelLevel ?? 0;
+
+  // Safe location display
+  const locationDisplay = typeof location === 'string'
+    ? location
+    : location?.address || 'Unknown location';
+
+  // Simple inline badge rendering
+  const renderSeverityBadge = () => {
+    const colors = {
+      Low: 'bg-green-100 text-green-800',
+      Moderate: 'bg-yellow-100 text-yellow-800',
+      High: 'bg-orange-100 text-orange-800',
+      Critical: 'bg-red-100 text-red-800'
+    };
+    const colorClass = colors[severityLabel] || colors.Low;
+    return (
+      <span className={`text-xs px-2 py-1 rounded-full ${colorClass}`}>
+        {severityLabel}
+      </span>
+    );
+  };
+
+  const renderStatusBadge = () => {
+    const colors = {
+      Pending: 'bg-gray-100 text-gray-800',
+      'Under Review': 'bg-blue-100 text-blue-800',
+      Resolved: 'bg-green-100 text-green-800'
+    };
+    const colorClass = colors[statusLabel] || colors.Pending;
+    return (
+      <span className={`text-xs px-2 py-1 rounded-full ${colorClass}`}>
+        {statusLabel}
+      </span>
+    );
+  };
 
   return (
     <div className="card overflow-hidden group hover:shadow-medium transition-all duration-300">
@@ -29,17 +74,17 @@ const ReportCard = ({ report }) => {
             loading="lazy"
           />
           <div className="absolute top-2 right-2 flex space-x-1">
-            <SeverityBadge severity={severity} size="sm" />
+            {renderSeverityBadge()}
           </div>
         </div>
       ) : (
-        <div className="relative h-40 bg-gradient-to-br from-primary-100 to-secondary-100 dark:from-primary-900 dark:to-secondary-900 flex items-center justify-center">
+        <div className="relative h-40 bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-900 dark:to-purple-900 flex items-center justify-center">
           <div className="text-center">
             <div className="text-4xl mb-2">🔊</div>
-            <p className="text-sm text-gray-600 dark:text-gray-400">{category}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">{formatLabel(category)}</p>
           </div>
           <div className="absolute top-2 right-2">
-            <SeverityBadge severity={severity} size="sm" />
+            {renderSeverityBadge()}
           </div>
         </div>
       )}
@@ -50,29 +95,33 @@ const ReportCard = ({ report }) => {
         </h3>
 
         <div className="flex items-center space-x-1 text-sm text-gray-600 dark:text-gray-400 mb-2">
-          <FiMapPin className="text-xs" />
-          <span className="truncate">{location}</span>
+          <span className="text-xs">📍</span>
+          <span className="truncate">
+            {locationDisplay}
+          </span>
         </div>
 
         <div className="flex flex-wrap gap-2 mb-3">
-          <span className="text-xs px-2 py-1 bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 rounded">
-            {category}
+          <span className="text-xs px-2 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded">
+            {formatLabel(category)}
           </span>
           <div className="flex items-center space-x-1 text-sm text-gray-600 dark:text-gray-400">
-            <FiVolume2 className="text-xs" />
-            <span className="font-medium">{decibelLevel} dB</span>
+            <span className="text-xs">🔊</span>
+            <span className="font-medium">{decibelValue} dB</span>
           </div>
-          <div className="flex items-center space-x-1 text-sm text-gray-600 dark:text-gray-400">
-            <FiClock className="text-xs" />
-            <span>{createdAt ? formatDistanceToNow(new Date(createdAt), { addSuffix: true }) : 'Recently'}</span>
-          </div>
+          {createdAt && (
+            <div className="flex items-center space-x-1 text-sm text-gray-600 dark:text-gray-400">
+              <span className="text-xs">🕐</span>
+              <span>{formatDistanceToNow(new Date(createdAt), { addSuffix: true })}</span>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between">
-          <StatusBadge status={status} size="sm" />
+          {renderStatusBadge()}
           <Link
             to={`/reports/${_id}`}
-            className="text-sm text-primary-500 hover:text-primary-600 font-medium"
+            className="text-sm text-blue-500 hover:text-blue-600 font-medium"
           >
             See Details →
           </Link>
@@ -80,6 +129,8 @@ const ReportCard = ({ report }) => {
       </div>
     </div>
   );
-};
+});
+
+ReportCard.displayName = 'ReportCard';
 
 export default ReportCard;

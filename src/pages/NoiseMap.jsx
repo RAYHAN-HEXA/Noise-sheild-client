@@ -10,6 +10,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
 import SeverityBadge from '../components/SeverityBadge';
 import StatusBadge from '../components/StatusBadge';
+import { normalizeSeverity, formatLabel, getApiErrorMessage } from '../utils/format';
 
 // Fix for default marker icons in react-leaflet
 const createIcon = (severity) => {
@@ -20,7 +21,7 @@ const createIcon = (severity) => {
     Critical: '#ef4444'
   };
 
-  const color = colors[severity] || colors.Low;
+  const color = colors[normalizeSeverity(severity)] || colors.Low;
 
   return new Icon({
     iconUrl: `data:image/svg+xml;base64,${btoa(`
@@ -63,7 +64,7 @@ const MapControls = ({ onFilterChange, activeFilters, availableFilters }) => {
             >
               <option value="">All</option>
               {availableFilters.severity.map(sev => (
-                <option key={sev} value={sev}>{sev}</option>
+                <option key={sev.value} value={sev.value}>{sev.label}</option>
               ))}
             </select>
           </div>
@@ -79,7 +80,7 @@ const MapControls = ({ onFilterChange, activeFilters, availableFilters }) => {
             >
               <option value="">All</option>
               {availableFilters.category.map(cat => (
-                <option key={cat} value={cat}>{cat}</option>
+                <option key={cat.value} value={cat.value}>{cat.label}</option>
               ))}
             </select>
           </div>
@@ -95,7 +96,7 @@ const MapControls = ({ onFilterChange, activeFilters, availableFilters }) => {
             >
               <option value="">All</option>
               {availableFilters.status.map(st => (
-                <option key={st} value={st}>{st}</option>
+                <option key={st.value} value={st.value}>{st.label}</option>
               ))}
             </select>
           </div>
@@ -144,9 +145,26 @@ const NoiseMap = () => {
   });
 
   const availableFilters = useMemo(() => ({
-    severity: ['Low', 'Moderate', 'High', 'Critical'],
-    category: ['Traffic Noise', 'Construction Noise', 'Industrial Noise', 'Public Event / Loudspeaker Noise', 'Generator Noise', 'Other'],
-    status: ['Pending', 'Under Review', 'Resolved']
+    severity: [
+      { value: 'low', label: 'Low' },
+      { value: 'medium', label: 'Moderate' },
+      { value: 'high', label: 'High' },
+      { value: 'critical', label: 'Critical' }
+    ],
+    category: [
+      { value: 'traffic', label: 'Traffic' },
+      { value: 'construction', label: 'Construction' },
+      { value: 'industrial', label: 'Industrial' },
+      { value: 'commercial', label: 'Commercial' },
+      { value: 'residential', label: 'Residential' },
+      { value: 'entertainment', label: 'Public Event / Loudspeaker' },
+      { value: 'other', label: 'Other' }
+    ],
+    status: [
+      { value: 'pending', label: 'Pending' },
+      { value: 'investigated', label: 'Under Review' },
+      { value: 'resolved', label: 'Resolved' }
+    ]
   }), []);
 
   useEffect(() => {
@@ -163,11 +181,11 @@ const NoiseMap = () => {
 
       const response = await getMapData(params);
       if (response.success) {
-        setReports(response.data);
+        setReports(response.data.reports || []);
       }
     } catch (error) {
       console.error('Failed to fetch map data:', error);
-      toast.error('Failed to load map data');
+      toast.error(getApiErrorMessage(error, 'Failed to load map data'));
     } finally {
       setLoading(false);
     }
@@ -191,8 +209,12 @@ const NoiseMap = () => {
     if (reports.length === 0) return null;
 
     const latLngs = reports
-      .filter(r => r.latitude && r.longitude)
-      .map(r => [r.latitude, r.longitude]);
+      .map(r => {
+        const lat = typeof r.location === 'object' ? r.location?.coordinates?.lat : r.latitude;
+        const lng = typeof r.location === 'object' ? r.location?.coordinates?.lng : r.longitude;
+        return lat && lng ? [lat, lng] : null;
+      })
+      .filter(Boolean);
 
     if (latLngs.length === 0) return null;
 
@@ -247,12 +269,21 @@ const NoiseMap = () => {
 
               <MapBoundsUpdater bounds={bounds} />
 
-              {reports.map((report) => (
-                <Marker
-                  key={report._id}
-                  position={[report.latitude, report.longitude]}
-                  icon={createIcon(report.severity)}
-                >
+              {reports
+                .filter(report => {
+                  const lat = typeof report.location === 'object' ? report.location?.coordinates?.lat : report.latitude;
+                  const lng = typeof report.location === 'object' ? report.location?.coordinates?.lng : report.longitude;
+                  return lat && lng && !isNaN(lat) && !isNaN(lng);
+                })
+                .map((report) => {
+                  const lat = typeof report.location === 'object' ? report.location?.coordinates?.lat : report.latitude;
+                  const lng = typeof report.location === 'object' ? report.location?.coordinates?.lng : report.longitude;
+                  return (
+                    <Marker
+                      key={report._id}
+                      position={[lat, lng]}
+                      icon={createIcon(report.severity)}
+                    >
                   <Popup
                     className="custom-popup"
                     maxWidth={300}
@@ -263,15 +294,15 @@ const NoiseMap = () => {
                       </h3>
                       <div className="space-y-1 text-sm">
                         <p className="text-gray-600 dark:text-gray-400">
-                          <span className="font-medium">Location:</span> {report.location}
+                          <span className="font-medium">Location:</span> {typeof report.location === 'string' ? report.location : report.location?.address || 'Unknown'}
                         </p>
                         <p className="text-gray-600 dark:text-gray-400">
-                          <span className="font-medium">Category:</span> {report.category}
+                          <span className="font-medium">Category:</span> {formatLabel(report.category)}
                         </p>
                         <p className="text-gray-600 dark:text-gray-400">
                           <span className="font-medium">Decibel:</span>{' '}
                           <span className="font-semibold text-gray-900 dark:text-white">
-                            {report.decibelLevel} dB
+                            {report.decibels ?? report.decibelLevel ?? '—'} dB
                           </span>
                         </p>
                         <div className="flex items-center space-x-2 mt-2">
@@ -289,7 +320,8 @@ const NoiseMap = () => {
                     </div>
                   </Popup>
                 </Marker>
-              ))}
+                  );
+                })}
             </MapContainer>
 
             <MapControls

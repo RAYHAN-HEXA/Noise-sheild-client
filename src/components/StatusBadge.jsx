@@ -1,6 +1,9 @@
 import clsx from 'clsx';
+import { normalizeStatus } from '../utils/format';
 
 const StatusBadge = ({ status, size = 'md' }) => {
+  status = normalizeStatus(status);
+
   const sizes = {
     sm: 'text-xs px-2 py-0.5',
     md: 'text-sm px-2.5 py-1',

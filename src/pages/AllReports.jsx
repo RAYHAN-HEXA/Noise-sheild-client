@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FiSearch, FiFilter, FiX, FiGrid, FiList } from 'react-icons/fi';
 import ReportCard from '../components/ReportCard';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -7,28 +8,58 @@ import EmptyState from '../components/EmptyState';
 import { getAllReports } from '../api/reports';
 import { toast } from 'react-toastify';
 import { useDebounce } from '../hooks/useDebounce';
+import { normalizeSeverity, normalizeStatus, formatLabel, getApiErrorMessage } from '../utils/format';
 
+// Filter values must match the server enums exactly
 const filterOptions = {
-  category: ['Traffic Noise', 'Construction Noise', 'Industrial Noise', 'Public Event / Loudspeaker Noise', 'Generator Noise', 'Other'],
-  severity: ['Low', 'Moderate', 'High', 'Critical'],
-  status: ['Pending', 'Under Review', 'Resolved'],
-  zoneType: ['Residential Area', 'School Zone', 'Hospital Zone', 'Market Area', 'Industrial Area', 'Roadside Area', 'Other'],
-  timePeriod: ['Morning', 'Afternoon', 'Evening', 'Night']
+  category: [
+    { value: 'traffic', label: 'Traffic' },
+    { value: 'construction', label: 'Construction' },
+    { value: 'industrial', label: 'Industrial' },
+    { value: 'commercial', label: 'Commercial' },
+    { value: 'residential', label: 'Residential' },
+    { value: 'entertainment', label: 'Public Event / Loudspeaker' },
+    { value: 'other', label: 'Other' }
+  ],
+  severity: [
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Moderate' },
+    { value: 'high', label: 'High' },
+    { value: 'critical', label: 'Critical' }
+  ],
+  status: [
+    { value: 'pending', label: 'Pending' },
+    { value: 'investigated', label: 'Under Review' },
+    { value: 'resolved', label: 'Resolved' }
+  ],
+  zoneType: [
+    { value: 'residential', label: 'Residential' },
+    { value: 'commercial', label: 'Commercial' },
+    { value: 'industrial', label: 'Industrial' },
+    { value: 'mixed', label: 'Mixed' },
+    { value: 'institutional', label: 'Institutional' }
+  ]
 };
 
+const filterLabels = Object.fromEntries(
+  Object.entries(filterOptions).flatMap(([key, options]) =>
+    options.map(({ value, label }) => [`${key}:${value}`, label])
+  )
+);
+
 const AllReports = () => {
+  const [searchParams] = useSearchParams();
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('grid');
   const [showFilters, setShowFilters] = useState(false);
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState(() => ({
     search: '',
-    category: '',
+    category: searchParams.get('category') || '',
     severity: '',
     status: '',
-    zoneType: '',
-    timePeriod: ''
-  });
+    zoneType: ''
+  }));
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 12,
@@ -40,7 +71,7 @@ const AllReports = () => {
 
   useEffect(() => {
     fetchReports();
-  }, [debouncedSearch, filters.category, filters.severity, filters.status, filters.zoneType, filters.timePeriod, pagination.page]);
+  }, [debouncedSearch, filters.category, filters.severity, filters.status, filters.zoneType, pagination.page]);
 
   const fetchReports = async () => {
     try {
@@ -62,16 +93,16 @@ const AllReports = () => {
       const response = await getAllReports(params);
 
       if (response.success) {
-        setReports(response.data);
+        setReports(response.data.reports || []);
         setPagination(prev => ({
           ...prev,
-          total: response.pagination.total,
-          totalPages: response.pagination.totalPages
+          total: response.data.pagination?.total || 0,
+          totalPages: response.data.pagination?.totalPages || 0
         }));
       }
     } catch (error) {
       console.error('Failed to fetch reports:', error);
-      toast.error('Failed to load reports');
+      toast.error(getApiErrorMessage(error, 'Failed to load reports'));
     } finally {
       setLoading(false);
     }
@@ -88,8 +119,7 @@ const AllReports = () => {
       category: '',
       severity: '',
       status: '',
-      zoneType: '',
-      timePeriod: ''
+      zoneType: ''
     });
     setPagination(prev => ({ ...prev, page: 1 }));
   };
@@ -177,7 +207,7 @@ const AllReports = () => {
                     >
                       <option value="">All</option>
                       {options.map(option => (
-                        <option key={option} value={option}>{option}</option>
+                        <option key={option.value} value={option.value}>{option.label}</option>
                       ))}
                     </select>
                   </div>
@@ -193,7 +223,7 @@ const AllReports = () => {
                           key={key}
                           className="inline-flex items-center space-x-1 text-sm bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 px-3 py-1 rounded-full"
                         >
-                          <span>{key}: {value}</span>
+                          <span>{filterLabels[`${key}:${value}`] || value}</span>
                           <button
                             onClick={() => handleFilterChange(key, '')}
                             className="hover:text-primary-800 dark:hover:text-primary-300"
@@ -274,7 +304,10 @@ const AllReports = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                      {reports.map((report) => (
+                      {reports.map((report) => {
+                        const severityLabel = normalizeSeverity(report.severity);
+                        const statusLabel = normalizeStatus(report.status);
+                        return (
                         <tr key={report._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                           <td className="px-6 py-4">
                             <div className="flex items-center space-x-3">
@@ -287,36 +320,37 @@ const AllReports = () => {
                               )}
                               <div>
                                 <div className="text-sm font-medium text-gray-900 dark:text-white">{report.title}</div>
-                                <div className="text-xs text-gray-500">{report.category}</div>
+                                <div className="text-xs text-gray-500">{formatLabel(report.category)}</div>
                               </div>
                             </div>
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">{report.location}</td>
-                          <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">{report.decibelLevel} dB</td>
+                          <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">{typeof report.location === "string" ? report.location : report.location?.address || "Unknown"}</td>
+                          <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">{(report.decibels ?? report.decibelLevel ?? '—')} dB</td>
                           <td className="px-6 py-4">
                             <span className={`text-xs px-2 py-1 rounded-full ${
-                              report.severity === 'Low' ? 'bg-success-100 text-success-800 dark:bg-success-900 dark:text-success-200' :
-                              report.severity === 'Moderate' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' :
-                              report.severity === 'High' ? 'bg-warning-100 text-warning-800 dark:bg-warning-900 dark:text-warning-200' :
+                              severityLabel === 'Low' ? 'bg-success-100 text-success-800 dark:bg-success-900 dark:text-success-200' :
+                              severityLabel === 'Moderate' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' :
+                              severityLabel === 'High' ? 'bg-warning-100 text-warning-800 dark:bg-warning-900 dark:text-warning-200' :
                               'bg-critical-100 text-critical-800 dark:bg-critical-900 dark:text-critical-200'
                             }`}>
-                              {report.severity}
+                              {severityLabel}
                             </span>
                           </td>
                           <td className="px-6 py-4">
                             <span className={`text-xs px-2 py-1 rounded-full ${
-                              report.status === 'Resolved' ? 'bg-success-100 text-success-800 dark:bg-success-900 dark:text-success-200' :
-                              report.status === 'Under Review' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' :
+                              statusLabel === 'Resolved' ? 'bg-success-100 text-success-800 dark:bg-success-900 dark:text-success-200' :
+                              statusLabel === 'Under Review' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' :
                               'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
                             }`}>
-                              {report.status}
+                              {statusLabel}
                             </span>
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
                             {new Date(report.createdAt).toLocaleDateString()}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

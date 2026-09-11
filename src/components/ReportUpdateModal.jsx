@@ -2,32 +2,56 @@ import { useState, useEffect } from 'react';
 import { FiX, FiLoader } from 'react-icons/fi';
 import { updateReport } from '../api/reports';
 import { toast } from 'react-toastify';
+import { useAuth } from '../contexts/AuthContext';
+import { getApiErrorMessage } from '../utils/format';
 
+// Values must match the server enums exactly
 const formOptions = {
-  category: ['Traffic Noise', 'Construction Noise', 'Industrial Noise', 'Public Event / Loudspeaker Noise', 'Generator Noise', 'Other'],
-  timePeriod: ['Morning', 'Afternoon', 'Evening', 'Night'],
-  zoneType: ['Residential Area', 'School Zone', 'Hospital Zone', 'Market Area', 'Industrial Area', 'Roadside Area', 'Other'],
-  severity: ['Low', 'Moderate', 'High', 'Critical'],
-  status: ['Pending', 'Under Review', 'Resolved']
+  category: [
+    { value: 'traffic', label: 'Traffic' },
+    { value: 'construction', label: 'Construction' },
+    { value: 'industrial', label: 'Industrial' },
+    { value: 'commercial', label: 'Commercial' },
+    { value: 'residential', label: 'Residential' },
+    { value: 'entertainment', label: 'Public Event / Loudspeaker' },
+    { value: 'other', label: 'Other' }
+  ],
+  zoneType: [
+    { value: 'residential', label: 'Residential' },
+    { value: 'commercial', label: 'Commercial' },
+    { value: 'industrial', label: 'Industrial' },
+    { value: 'mixed', label: 'Mixed' },
+    { value: 'institutional', label: 'Institutional' }
+  ],
+  severity: [
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Moderate' },
+    { value: 'high', label: 'High' },
+    { value: 'critical', label: 'Critical' }
+  ],
+  status: [
+    { value: 'pending', label: 'Pending' },
+    { value: 'investigated', label: 'Under Review' },
+    { value: 'resolved', label: 'Resolved' }
+  ]
 };
 
 const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     title: '',
-    category: '',
-    location: '',
-    address: '',
     description: '',
+    category: 'other',
+    zoneType: 'mixed',
+    severity: 'medium',
+    status: 'pending',
+    address: '',
     image: '',
-    decibelLevel: '',
-    noiseDuration: '',
-    timePeriod: '',
-    zoneType: '',
-    severity: '',
-    status: '',
-    latitude: null,
-    longitude: null
+    decibels: '',
+    lat: null,
+    lng: null
   });
   const [errors, setErrors] = useState({});
 
@@ -35,19 +59,16 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
     if (report) {
       setFormData({
         title: report.title || '',
-        category: report.category || '',
-        location: report.location || '',
-        address: report.address || '',
         description: report.description || '',
+        category: report.category || 'other',
+        zoneType: report.zoneType || 'mixed',
+        severity: report.severity || 'medium',
+        status: report.status || 'pending',
+        address: typeof report.location === 'string' ? report.location : report.location?.address || '',
         image: report.image || '',
-        decibelLevel: report.decibelLevel || '',
-        noiseDuration: report.noiseDuration || '',
-        timePeriod: report.timePeriod || '',
-        zoneType: report.zoneType || '',
-        severity: report.severity || '',
-        status: report.status || '',
-        latitude: report.latitude || null,
-        longitude: report.longitude || null
+        decibels: report.decibels ?? report.decibelLevel ?? '',
+        lat: typeof report.location === 'object' ? report.location?.coordinates?.lat ?? null : null,
+        lng: typeof report.location === 'object' ? report.location?.coordinates?.lng ?? null : null
       });
     }
   }, [report]);
@@ -56,9 +77,14 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
     const newErrors = {};
 
     if (!formData.title.trim()) newErrors.title = 'Title is required';
-    if (!formData.location.trim()) newErrors.location = 'Location is required';
-    if (!formData.decibelLevel || isNaN(formData.decibelLevel) || formData.decibelLevel < 0 || formData.decibelLevel > 180) {
-      newErrors.decibelLevel = 'Decibel level must be between 0 and 180';
+    if (!formData.address.trim()) newErrors.address = 'Address is required';
+    if (
+      formData.decibels === '' ||
+      isNaN(formData.decibels) ||
+      formData.decibels < 0 ||
+      formData.decibels > 180
+    ) {
+      newErrors.decibels = 'Decibel level must be between 0 and 180';
     }
 
     setErrors(newErrors);
@@ -87,23 +113,34 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
     setLoading(true);
 
     try {
+      // Field names must match what the server PATCH endpoint expects
       const updateData = {
-        ...formData,
-        decibelLevel: Number(formData.decibelLevel),
-        latitude: formData.latitude || null,
-        longitude: formData.longitude || null
+        title: formData.title,
+        description: formData.description,
+        category: formData.category,
+        severity: formData.severity,
+        zoneType: formData.zoneType,
+        address: formData.address,
+        lat: formData.lat ?? null,
+        lng: formData.lng ?? null,
+        image: formData.image
       };
+
+      // Only admins are allowed to change report status
+      if (isAdmin) {
+        updateData.status = formData.status;
+      }
 
       const response = await updateReport(report._id, updateData);
 
       if (response.success) {
-        onSuccess(response.data);
+        onSuccess(response.data.report);
       } else {
-        toast.error(response.message || 'Failed to update report');
+        toast.error(response.error || 'Failed to update report');
       }
     } catch (error) {
       console.error('Update error:', error);
-      toast.error(error.response?.data?.message || 'Failed to update report');
+      toast.error(getApiErrorMessage(error, 'Failed to update report'));
     } finally {
       setLoading(false);
     }
@@ -153,38 +190,25 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
               >
                 {formOptions.category.map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
+                  <option key={cat.value} value={cat.value}>{cat.label}</option>
                 ))}
               </select>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Location *
-              </label>
-              <input
-                type="text"
-                name="location"
-                value={formData.location}
-                onChange={handleChange}
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
-                  errors.location ? 'border-critical-500' : 'border-gray-300 dark:border-gray-600'
-                }`}
-              />
-              {errors.location && <p className="mt-1 text-sm text-critical-600">{errors.location}</p>}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Address
+                Address *
               </label>
               <input
                 type="text"
                 name="address"
                 value={formData.address}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
+                  errors.address ? 'border-critical-500' : 'border-gray-300 dark:border-gray-600'
+                }`}
               />
+              {errors.address && <p className="mt-1 text-sm text-critical-600">{errors.address}</p>}
             </div>
 
             <div>
@@ -193,43 +217,14 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
               </label>
               <input
                 type="number"
-                name="decibelLevel"
-                value={formData.decibelLevel}
+                name="decibels"
+                value={formData.decibels}
                 onChange={handleChange}
                 className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
-                  errors.decibelLevel ? 'border-critical-500' : 'border-gray-300 dark:border-gray-600'
+                  errors.decibels ? 'border-critical-500' : 'border-gray-300 dark:border-gray-600'
                 }`}
               />
-              {errors.decibelLevel && <p className="mt-1 text-sm text-critical-600">{errors.decibelLevel}</p>}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Noise Duration
-              </label>
-              <input
-                type="text"
-                name="noiseDuration"
-                value={formData.noiseDuration}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Time Period *
-              </label>
-              <select
-                name="timePeriod"
-                value={formData.timePeriod}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              >
-                {formOptions.timePeriod.map(period => (
-                  <option key={period} value={period}>{period}</option>
-                ))}
-              </select>
+              {errors.decibels && <p className="mt-1 text-sm text-critical-600">{errors.decibels}</p>}
             </div>
 
             <div>
@@ -243,7 +238,7 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
               >
                 {formOptions.zoneType.map(zone => (
-                  <option key={zone} value={zone}>{zone}</option>
+                  <option key={zone.value} value={zone.value}>{zone.label}</option>
                 ))}
               </select>
             </div>
@@ -259,25 +254,55 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
               >
                 {formOptions.severity.map(sev => (
-                  <option key={sev} value={sev}>{sev}</option>
+                  <option key={sev.value} value={sev.value}>{sev.label}</option>
                 ))}
               </select>
             </div>
 
+            {isAdmin && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Status (Admin only)
+                </label>
+                <select
+                  name="status"
+                  value={formData.status}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                >
+                  {formOptions.status.map(st => (
+                    <option key={st.value} value={st.value}>{st.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Status *
+                Latitude
               </label>
-              <select
-                name="status"
-                value={formData.status}
+              <input
+                type="number"
+                name="lat"
+                value={formData.lat ?? ''}
                 onChange={handleChange}
+                step="any"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              >
-                {formOptions.status.map(st => (
-                  <option key={st} value={st}>{st}</option>
-                ))}
-              </select>
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Longitude
+              </label>
+              <input
+                type="number"
+                name="lng"
+                value={formData.lng ?? ''}
+                onChange={handleChange}
+                step="any"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+              />
             </div>
 
             <div className="md:col-span-2">
@@ -302,34 +327,6 @@ const ReportUpdateModal = ({ report, onClose, onSuccess }) => {
                 value={formData.description}
                 onChange={handleChange}
                 rows={3}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Latitude
-              </label>
-              <input
-                type="number"
-                name="latitude"
-                value={formData.latitude || ''}
-                onChange={handleChange}
-                step="any"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Longitude
-              </label>
-              <input
-                type="number"
-                name="longitude"
-                value={formData.longitude || ''}
-                onChange={handleChange}
-                step="any"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
               />
             </div>
